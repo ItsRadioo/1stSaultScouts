@@ -432,17 +432,44 @@ function showUpload() {
   });
 }
 
+function showInvitation(email) {
+  const link = new URL('./', location.href);
+  const subject = 'Your Scout Base invitation';
+  const body = 'You are invited to Scout Base for 1st Sault Ste. Marie. Open ' + link.href +
+    ' and choose Continue with Google using ' + email + '.';
+  const gmail = new URL('https://mail.google.com/mail/');
+  gmail.search = new URLSearchParams({ view:'cm', fs:'1', to:email, su:subject, body });
+  show('Send the invitation',
+    '<p>Access added for <strong>' + safe(email) + '</strong>. Send the draft in Gmail or copy the message into your email app.</p>' +
+    '<div class="stack"><label>Invitation text<textarea id="invitation-text" rows="7" readonly>' +
+    safe('To: ' + email + '\nSubject: ' + subject + '\n\n' + body) + '</textarea></label>' +
+    '<div class="actions"><a class="button primary" href="' + safe(gmail.href) +
+    '" target="_blank" rel="noopener noreferrer">Open Gmail draft</a>' +
+    button('Copy invitation','copy-invitation') + '</div><p id="invitation-status" role="status"></p></div>');
+}
+
+async function copyInvitation() {
+  const field = $('#invitation-text');
+  const status = $('#invitation-status');
+  try {
+    await navigator.clipboard.writeText(field.value);
+    status.textContent = 'Invitation copied.';
+  } catch {
+    field.focus();
+    field.select();
+    status.textContent = 'Invitation selected. Use your device’s Copy command.';
+  }
+}
+
 const actions = {
   'sign-out': signOut,
+  'copy-invitation': copyInvitation,
   invite: () => form('Invite a Scouter', input('Google email address','email','','required type="email"'), 'Prepare invitation',
     async (data,element) => {
       element.querySelector('[type=submit]').disabled=true;
       try {
         const email=await invite(data.email);
-        const link=new URL('./',location.href);
-        const body='You are invited to Scout Base for 1st Sault Ste. Marie. Open '+link.href+' and choose Continue with Google using this email address.';
-        const draft='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Your Scout Base invitation')+'&body='+encodeURIComponent(body);
-        show('Send the invitation','<p>Access added for '+safe(email)+'. Open the draft in your email app and send it.</p><a class="button primary" href="'+safe(draft)+'">Open invitation email</a>');
+        showInvitation(email);
       } finally { if (element.isConnected) element.querySelector('[type=submit]').disabled=false; }
     }),
   approve: id => reviewDialog(id,true),
