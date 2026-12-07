@@ -1,4 +1,4 @@
-import { connect, request, signOut, invite, reviewRequests, decideRequest } from './firebase-client.js';
+import { connect, request, signOut, invite, reviewRequests, decideRequest, listUsers, sendSetupEmail } from './firebase-client.js?v=20261207-setup';
 const $ = selector => document.querySelector(selector);
 const main = $('#main');
 const dialog = $('#dialog');
@@ -123,6 +123,21 @@ function reports() {
     row('Recorded repair costs', money(model.state.repairs.reduce((sum, repair) => sum + (repair.cost || 0), 0))) +
     '</section><section class="panel"><h2>Recent activity</h2>' + (model.state.history.slice(0,25).map(log => row(log.action + ' · ' + log.subject, log.actor + ' · ' + date(log.at))).join('') || empty('No activity yet.')) + '</section></div>';
 }
+function usersPage() {
+  return title('Users', 'Manage access to Scout Base.', button('Add user','add-user','','primary') + button('Invite with Google','invite')) +
+    '<section class="panel"><h2>Allowed accounts</h2><div id="allowed-users" role="status">Loading accounts…</div></section>';
+}
+async function loadUsers() {
+  const target = $('#allowed-users');
+  if (!target) return;
+  try {
+    const users = await listUsers();
+    target.innerHTML = users.map(user => row(user.email, user.role === 'admin' ? 'Administrator' : 'Scouter')).join('') ||
+      empty('No accounts on the access list.');
+  } catch {
+    target.textContent = 'The access list could not be loaded. Try reloading.';
+  }
+}
 function accessPage() {
   return title('Access & requests', model.user.admin ? 'Invite Scouters and review equipment requests.' : 'Equipment changes are applied after an administrator reviews them.',
     model.user.admin ? button('Invite a Scouter','invite','','primary') : '') +
@@ -157,12 +172,14 @@ async function reviewDialog(id,approve) {
 }
 function render() {
   const key = location.hash.slice(1);
-  const page = Object.hasOwn(links, key) ? key : 'home';
+  const navigation = model.user.admin ? { ...links, users:'Users' } : links;
+  const page = Object.hasOwn(navigation, key) ? key : 'home';
   $('#account').innerHTML = '<span>' + safe(model.user.name) + '</span><button type="button" data-action="sign-out">Sign out</button>';
-  $('#navigation').innerHTML = Object.entries(links).map(([value,label]) => '<a href="#' + value + '"' + (value === page ? ' aria-current="page"' : '') + '>' + label + '</a>').join('');
-  const markup = { home:overview, gear:inventory, reservations:reservationList, loans:loanList, repairs:repairList, reports, access:accessPage }[page]();
+  $('#navigation').innerHTML = Object.entries(navigation).map(([value,label]) => '<a href="#' + value + '"' + (value === page ? ' aria-current="page"' : '') + '>' + label + '</a>').join('');
+  const markup = { home:overview, gear:inventory, reservations:reservationList, loans:loanList, repairs:repairList, reports, access:accessPage, users:usersPage }[page]();
   main.innerHTML = page === 'home' ? markup : '<div class="container group-content">' + markup + '</div>';
   if (page === 'access') loadRequests();
+  if (page === 'users') loadUsers();
   const code = new URLSearchParams(location.search).get('gear');
   if (code && !scanned) {
     scanned = true;
@@ -464,12 +481,25 @@ async function copyInvitation() {
 const actions = {
   'sign-out': signOut,
   'copy-invitation': copyInvitation,
+  'add-user': () => form('Add user',
+    '<p>The Scouter will get a setup link by email and choose their own password.</p>' +
+    input('Email address','email','','required type="email" autocomplete="email"'), 'Send password setup email',
+    async (data, element) => {
+      const submit = element.querySelector('[type=submit]');
+      submit.disabled = true;
+      try {
+        const email = await sendSetupEmail(data.email);
+        show('Setup email sent','<p>Firebase sent a setup link to <strong>' + safe(email) + '</strong>.</p>');
+        loadUsers();
+      } finally { submit.disabled = false; }
+    }),
   invite: () => form('Invite a Scouter', input('Google email address','email','','required type="email"'), 'Prepare invitation',
     async (data,element) => {
       element.querySelector('[type=submit]').disabled=true;
       try {
         const email=await invite(data.email);
         showInvitation(email);
+        loadUsers();
       } finally { if (element.isConnected) element.querySelector('[type=submit]').disabled=false; }
     }),
   approve: id => reviewDialog(id,true),

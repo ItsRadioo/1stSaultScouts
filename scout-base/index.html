@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./group.css">
   <script src="./workbook.js" defer></script>
-  <script src="./app.js?v=20261207-invitation" type="module"></script>
+  <script src="./app.js?v=20261207-setup" type="module"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -31,7 +31,19 @@
     <section class="hero group-hero"><div class="container hero-inner"><div class="hero-copy">
       <p class="kicker">1st Sault Ste. Marie</p><h1>Scout Base</h1>
       <p>Equipment inventory, reservations, and returns for Scouters.</p>
-      <div class="hero-actions" id="login"></div><p id="login-message" role="status">Connecting to Scout Base…</p>
+      <div class="hero-actions" id="login"></div>
+      <form class="stack" id="password-login" hidden>
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <div class="actions"><button class="primary" type="submit">Sign in with email</button><button id="reset-password" type="button">Forgot password</button></div>
+      </form>
+      <form class="stack" id="setup-password" hidden>
+        <label>Invited email <input name="email" type="email" autocomplete="username" required></label>
+        <label>New password <input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+        <label>Confirm password <input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label>
+        <button class="primary" type="submit">Set password and sign in</button>
+      </form>
+      <p id="login-message" role="status">Connecting to Scout Base…</p>
     </div></div></section>
   </main>
   <footer class="site-footer"><div class="container footer-bottom">

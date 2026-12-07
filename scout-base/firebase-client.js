@@ -13,9 +13,59 @@ function snapshotState(snapshot) {
 }
 async function member() {
   const entry=await store.getDoc(store.doc(db,'members',address()));
-  if (!entry.exists()) throw new Error('Ask a Scout Base administrator to invite this Google address.');
+  if (!entry.exists()) throw new Error('Ask a Scout Base administrator to invite this email address.');
   return {name:person(),admin:entry.data().role==='admin'};
 }
+function bindPasswordForms(message) {
+  const setup = document.querySelector('#setup-password');
+  const login = document.querySelector('#password-login');
+  const signInLink = location.href;
+  const isSetup = sdk.isSignInWithEmailLink(auth, signInLink);
+  const run = (button, action) => async event => {
+    event.preventDefault();
+    button.disabled = true;
+    message.textContent = '';
+    try { await action(); }
+    catch (error) { message.textContent = error.message; }
+    finally { button.disabled = false; }
+  };
+  if (isSetup) {
+    document.querySelector('#login').hidden = true;
+    setup.hidden = false;
+    let verifiedAccount;
+    setup.addEventListener('submit', run(setup.querySelector('button'), async () => {
+      const { email, password, confirm } = setup.elements;
+      if (password.value !== confirm.value) throw new Error('Enter the same password in both fields.');
+      const enteredEmail = email.value.trim().toLowerCase();
+      if (!verifiedAccount) {
+        const credential = await sdk.signInWithEmailLink(auth, enteredEmail, signInLink);
+        verifiedAccount = credential.user;
+        email.readOnly = true;
+      }
+      if (!auth.currentUser || auth.currentUser.uid !== verifiedAccount.uid) throw new Error('Open a fresh setup email to continue.');
+      await member();
+      await sdk.updatePassword(verifiedAccount, password.value);
+      location.replace(new URL('./', location.href));
+    }));
+    message.textContent = 'Use the address that received this invitation and choose a password of at least 12 characters.';
+    return true;
+  }
+  login.hidden = false;
+  login.addEventListener('submit', run(login.querySelector('[type=submit]'), async () => {
+    try { await sdk.signInWithEmailAndPassword(auth, login.elements.email.value.trim(), login.elements.password.value); }
+    catch { throw new Error('Sign-in failed. Check your email and password, or reset your password.'); }
+  }));
+  const reset = document.querySelector('#reset-password');
+  reset.addEventListener('click', run(reset, async () => {
+    const email = login.elements.email;
+    if (!email.value || !email.reportValidity()) throw new Error('Enter your email address first.');
+    try { await sdk.sendPasswordResetEmail(auth, email.value.trim(), { url:new URL('./', location.href).href }); }
+    catch (error) { if (error.code !== 'auth/user-not-found') throw error; }
+    message.textContent = 'If the address has a Scout Base account, a reset email is on its way.';
+  }));
+  return false;
+}
+
 export async function connect(onUser) {
   const message=document.querySelector('#login-message');
   if (!setupComplete) {
@@ -32,6 +82,8 @@ export async function connect(onUser) {
     const instance=app.initializeApp(firebaseConfig);
     auth=sdk.getAuth(instance);
     db=store.getFirestore(instance);
+    message.textContent='';
+    if (bindPasswordForms(message)) return;
     const button=document.createElement('button');
     button.className='button button-gold';
     button.textContent='Continue with Google';
@@ -112,14 +164,36 @@ export async function decideRequest(id,approve) {
   if (approve) await update(null,user,id);
   else await store.deleteDoc(store.doc(db,'requests',id));
 }
+export async function listUsers() {
+  if (!(await member()).admin) throw new Error('Administrator access is required.');
+  const snapshot = await store.getDocs(store.collection(db,'members'));
+  return snapshot.docs.map(entry => ({ email:entry.id, role:entry.data().role }))
+    .sort((first, second) => first.email.localeCompare(second.email));
+}
 export async function invite(email) {
   const target=email.trim().toLowerCase();
-  if (!/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(target)) throw new Error('Enter a valid Google email address.');
+  if (!/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(target)) throw new Error('Enter a valid email address.');
   const ref=store.doc(db,'members',target);
   await store.runTransaction(db,async transaction=>{
     const existing=await transaction.get(ref);
     if (!existing.exists()) transaction.set(ref,{role:'scouter'});
   });
+  return target;
+}
+export async function sendSetupEmail(email) {
+  if (!(await member()).admin) throw new Error('Administrator access is required.');
+  const target = await invite(email);
+  try {
+    await sdk.sendSignInLinkToEmail(auth, target, {
+      url:new URL('./', location.href).href,
+      handleCodeInApp:true
+    });
+  } catch (error) {
+    if (['auth/too-many-requests','auth/quota-exceeded'].includes(error.code)) {
+      throw new Error('Firebase’s email limit was reached. Try again later.');
+    }
+    throw error;
+  }
   return target;
 }
 export async function signOut() { await sdk.signOut(auth); }
