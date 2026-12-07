@@ -160,7 +160,7 @@ function render() {
   const page = Object.hasOwn(links, key) ? key : 'home';
   $('#account').innerHTML = '<span>' + safe(model.user.name) + '</span><button type="button" data-action="sign-out">Sign out</button>';
   $('#navigation').innerHTML = Object.entries(links).map(([value,label]) => '<a href="#' + value + '"' + (value === page ? ' aria-current="page"' : '') + '>' + label + '</a>').join('');
-  const markup = { home:overview, gear:inventory, reservations:reservationList, loans:loanList, repairs:repairList, reports }[page]();
+  const markup = { home:overview, gear:inventory, reservations:reservationList, loans:loanList, repairs:repairList, reports, access:accessPage }[page]();
   main.innerHTML = page === 'home' ? markup : '<div class="container group-content">' + markup + '</div>';
   if (page === 'access') loadRequests();
   const code = new URLSearchParams(location.search).get('gear');
