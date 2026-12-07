@@ -170,6 +170,17 @@ export async function listUsers() {
   return snapshot.docs.map(entry => ({ email:entry.id, role:entry.data().role }))
     .sort((first, second) => first.email.localeCompare(second.email));
 }
+export async function removeScouter(email) {
+  if (!(await member()).admin) throw new Error('Administrator access is required.');
+  const entry = store.doc(db, 'members', email);
+  await store.runTransaction(db, async transaction => {
+    const current = await transaction.get(entry);
+    if (!current.exists()) return;
+    if (current.data().role !== 'scouter') throw new Error('Only Scouter access can be removed here.');
+    transaction.delete(entry);
+  });
+}
+
 export async function invite(email) {
   const target=email.trim().toLowerCase();
   if (!/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(target)) throw new Error('Enter a valid email address.');

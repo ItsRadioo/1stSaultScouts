@@ -1,4 +1,4 @@
-import { connect, request, signOut, invite, reviewRequests, decideRequest, listUsers, sendSetupEmail } from './firebase-client.js?v=20261207-setup';
+import { connect, request, signOut, invite, reviewRequests, decideRequest, listUsers, sendSetupEmail, removeScouter } from './firebase-client.js?v=20261207-remove';
 const $ = selector => document.querySelector(selector);
 const main = $('#main');
 const dialog = $('#dialog');
@@ -132,7 +132,8 @@ async function loadUsers() {
   if (!target) return;
   try {
     const users = await listUsers();
-    target.innerHTML = users.map(user => row(user.email, user.role === 'admin' ? 'Administrator' : 'Scouter')).join('') ||
+    target.innerHTML = users.map(user => row(user.email, user.role === 'admin' ? 'Administrator' : 'Scouter',
+      user.role === 'scouter' ? button('Remove access', 'remove-scouter', user.email, 'danger') : '')).join('') ||
       empty('No accounts on the access list.');
   } catch {
     target.textContent = 'The access list could not be loaded. Try reloading.';
@@ -480,6 +481,18 @@ async function copyInvitation() {
 
 const actions = {
   'sign-out': signOut,
+  'remove-scouter': email => form('Remove Scouter access',
+    '<p>Remove <strong>' + safe(email) + '</strong> from Scout Base? You can invite them again later.</p>', 'Remove access',
+    async (_data, element) => {
+      const submit = element.querySelector('[type=submit]');
+      submit.disabled = true;
+      try {
+        await removeScouter(email);
+        dialog.close();
+        toast('Scouter access removed.');
+        await loadUsers();
+      } finally { submit.disabled = false; }
+    }),
   'copy-invitation': copyInvitation,
   'add-user': () => form('Add user',
     '<p>The Scouter will get a setup link by email and choose their own password.</p>' +
