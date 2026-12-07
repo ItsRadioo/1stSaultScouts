@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#da291c">
+  <title>Scout Base | 1st Sault Ste. Marie Scout Group</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./group.css">
+  <script src="./workbook.js" defer></script>
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <div class="utility-bar"><div class="container utility-inner">
+    <a href="https://scoutstracker.ca/">ScoutsTracker</a><a href="../contact.html">Contact the group</a>
+    <a href="https://www.facebook.com/share/17MDn4eEWg/?mibextid=wwXIfr">Facebook</a>
+  </div></div>
+  <header class="site-header">
+    <div class="container header-row">
+      <a class="brand" href="../"><strong>1st Sault Ste. Marie Scout Group</strong></a>
+      <button id="scout-menu" class="menu-button" type="button" aria-expanded="false" aria-controls="navigation">Menu</button>
+      <nav class="nav" id="navigation" aria-label="Scout Base"></nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero group-hero"><div class="container hero-inner"><div class="hero-copy">
+      <p class="kicker">1st Sault Ste. Marie</p><h1>Scout Base</h1>
+      <p>Equipment inventory, reservations, and returns for Scouters.</p>
+      <div class="hero-actions" id="login"></div><p id="login-message" role="status">Connecting to Scout Base…</p>
+    </div></div></section>
+  </main>
+  <footer class="site-footer"><div class="container footer-bottom">
+    <span>1st Sault Ste. Marie Scout Group</span>
+    <a href="../">Group website</a><span id="account"></span>
+  </div></footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+  <section id="print-area" aria-hidden="true"></section>
+</body>
+</html>
