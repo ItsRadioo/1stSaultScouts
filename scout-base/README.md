@@ -1,9 +1,7 @@
-# Scout Base deployment
+# Scout Base
 
-Use a dedicated 1st Sault Ste. Marie Firebase project. In Firebase, register a web app, create a Firestore database, enable Authentication with Google, and add `1stsaultscouts.ca` to Authentication's authorized domains. Firebase Cloud Functions deployment needs Blaze billing.
+The portal is hosted on GitHub Pages. Firebase Authentication and Firestore use the group's Spark project, `st-sault-scout-base`.
 
-From `scout-base/`, deploy `firebase deploy --project GROUP_PROJECT_ID --only firestore:rules,functions:scout-base`. Put the public web configuration and published function URL, without a trailing slash, in `config.js`.
+To deploy rules, publish `firestore.rules` in the project's Firestore Rules editor or run `firebase deploy --project st-sault-scout-base --only firestore:rules`. The first administrator is seeded in the Firebase console as `members/{lowercase Google email}` with a string field named `role` set to `admin`.
 
-Grant access in Firestore under `members/{lowercase-google-email}` with a string field named `role`. Set the first administrator to `admin` and Scouters to `scouter`. The backend checks Google sign-in and membership on every request. Direct reads and writes from browsers are denied.
-
-If there are records on the original Scout Base, export its JSON backup and seed a Firestore document named `private/inventory` once during the switch. Set `data` to that complete JSON as a string and `revision` to number 1. Keep edits on one system during the switch. Old printed QR codes still point to the old site. Reprint labels from the new site after validating the migration.
+Administrators add the recipient's Google address using **Access & requests**, then send the prepared draft through their email app. First Google sign-in creates the Firebase user account. Firestore independently checks membership on every inventory access. Scouters submit equipment changes for administrator review. Reviewed updates are applied in a transaction.

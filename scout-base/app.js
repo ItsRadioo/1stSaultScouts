@@ -1,10 +1,10 @@
-import { connect, request, signOut } from './firebase-client.js';
+import { connect, request, signOut, invite, reviewRequests, decideRequest } from './firebase-client.js';
 const $ = selector => document.querySelector(selector);
 const main = $('#main');
 const dialog = $('#dialog');
 const content = $('#dialog-content');
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
-const links = { home: 'Overview', gear: 'Inventory', reservations: 'Reservations', loans: 'Loans', repairs: 'Repairs', reports: 'Reports' };
+const links = { home: 'Overview', gear: 'Inventory', reservations: 'Reservations', loans: 'Loans', repairs: 'Repairs', reports: 'Reports', access: 'Access & requests' };
 let model;
 let filter = { query: '', status: '' };
 let scanned = false;
@@ -123,6 +123,38 @@ function reports() {
     row('Recorded repair costs', money(model.state.repairs.reduce((sum, repair) => sum + (repair.cost || 0), 0))) +
     '</section><section class="panel"><h2>Recent activity</h2>' + (model.state.history.slice(0,25).map(log => row(log.action + ' · ' + log.subject, log.actor + ' · ' + date(log.at))).join('') || empty('No activity yet.')) + '</section></div>';
 }
+function accessPage() {
+  return title('Access & requests', model.user.admin ? 'Invite Scouters and review equipment requests.' : 'Equipment changes are applied after an administrator reviews them.',
+    model.user.admin ? button('Invite a Scouter','invite','','primary') : '') +
+    '<section class="panel"><h2>Pending requests</h2><div id="pending-requests" role="status">Loading requests…</div></section>';
+}
+const requestLabels={reserve:'Reserve equipment',cancel:'Cancel reservation',checkout:'Check out equipment',return:'Return equipment',repair:'Report repair',resolve:'Resolve repair'};
+async function loadRequests() {
+  const target=$('#pending-requests');
+  try {
+    const requests=await reviewRequests();
+    target.innerHTML=requests.map(entry=>row(requestLabels[entry.kind] || entry.kind,entry.name,model.user.admin ?
+      button('Review','approve',entry.id)+button('Decline','decline',entry.id) : '')).join('') || empty('No pending requests.');
+  } catch { target.textContent='Requests could not be loaded. Try reloading.'; }
+}
+async function reviewDialog(id,approve) {
+  try {
+    const entry=(await reviewRequests()).find(request=>request.id===id);
+    if (!entry) { toast('This request has already been reviewed.'); return; }
+    const details=JSON.parse(entry.payload);
+    const lines=Object.entries(details).filter(([key,value])=>!key.endsWith('Id') && value!=='' && !Array.isArray(value))
+      .map(([key,value])=>'<li>'+safe(key.replace(/([A-Z])/g,' $1')+' · '+value)+'</li>').join('');
+    const gear=(details.lines || []).map(line=>'<li>'+safe((item(line.itemId)?.name || 'Equipment')+' × '+line.quantity)+'</li>').join('');
+    const equipment=details.itemId ? '<p>'+safe(item(details.itemId)?.name || '')+'</p>' : '';
+    form(approve ? 'Review equipment request' : 'Decline equipment request',
+      '<p>'+safe(entry.name+' · '+requestLabels[entry.kind])+'</p>'+equipment+'<ul>'+lines+gear+'</ul>',approve?'Approve request':'Decline request',async(data,element)=>{
+        const submit=element.querySelector('[type=submit]');
+        submit.disabled=true;
+        try { await decideRequest(id,approve); await getState(); dialog.close(); render(); toast(approve?'Request approved.':'Request declined.'); }
+        finally { submit.disabled=false; }
+      });
+  } catch (error) { toast(error.message); }
+}
 function render() {
   const key = location.hash.slice(1);
   const page = Object.hasOwn(links, key) ? key : 'home';
@@ -130,6 +162,7 @@ function render() {
   $('#navigation').innerHTML = Object.entries(links).map(([value,label]) => '<a href="#' + value + '"' + (value === page ? ' aria-current="page"' : '') + '>' + label + '</a>').join('');
   const markup = { home:overview, gear:inventory, reservations:reservationList, loans:loanList, repairs:repairList, reports }[page]();
   main.innerHTML = page === 'home' ? markup : '<div class="container group-content">' + markup + '</div>';
+  if (page === 'access') loadRequests();
   const code = new URLSearchParams(location.search).get('gear');
   if (code && !scanned) {
     scanned = true;
@@ -154,6 +187,7 @@ async function save(kind, data, form) {
       return;
     }
     if (!response.ok) throw new Error(result.error);
+    if (result.queued) { dialog.close(); toast('Request sent for review.'); return; }
     model = result;
     dialog.close();
     render();
@@ -400,6 +434,19 @@ function showUpload() {
 
 const actions = {
   'sign-out': signOut,
+  invite: () => form('Invite a Scouter', input('Google email address','email','','required type="email"'), 'Prepare invitation',
+    async (data,element) => {
+      element.querySelector('[type=submit]').disabled=true;
+      try {
+        const email=await invite(data.email);
+        const link=new URL('./',location.href);
+        const body='You are invited to Scout Base for 1st Sault Ste. Marie. Open '+link.href+' and choose Continue with Google using this email address.';
+        const draft='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Your Scout Base invitation')+'&body='+encodeURIComponent(body);
+        show('Send the invitation','<p>Access added for '+safe(email)+'. Open the draft in your email app and send it.</p><a class="button primary" href="'+safe(draft)+'">Open invitation email</a>');
+      } finally { if (element.isConnected) element.querySelector('[type=submit]').disabled=false; }
+    }),
+  approve: id => reviewDialog(id,true),
+  decline: id => reviewDialog(id,false),
   close: () => dialog.close(),
   item: id => showItem(item(id)),
   edit: id => showEditor(item(id)),

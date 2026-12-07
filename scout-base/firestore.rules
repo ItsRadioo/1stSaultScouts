@@ -1,8 +1,45 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+    function googleUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function email() { return request.auth.token.email.lower(); }
+    function membership() { return get(/databases/$(database)/documents/members/$(email())); }
+    function member() { return googleUser() && membership().data.role in ['admin', 'scouter']; }
+    function admin() { return googleUser() && membership().data.role == 'admin'; }
+    match /members/{address} {
+      allow get: if googleUser() && (email() == address || admin());
+      allow list: if admin();
+      allow create, update: if admin()
+        && address.matches('^[^/@ ]+@[^/@ ]+[.][^/@ ]+$')
+        && request.resource.data.keys().hasOnly(['role'])
+        && request.resource.data.role == 'scouter'
+        && (resource == null || resource.data.role == 'scouter');
+      allow delete: if admin() && resource.data.role == 'scouter';
+    }
+    match /private/inventory {
+      allow get: if member();
+      allow create, update: if admin()
+        && request.resource.data.keys().hasOnly(['data','revision'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 230000
+        && request.resource.data.revision == (resource == null ? 1 : resource.data.revision + 1);
+    }
+    match /requests/{id} {
+      allow get, list: if admin() || (member() && resource.data.uid == request.auth.uid);
+      allow create: if member()
+        && request.resource.data.keys().hasOnly(['uid','email','name','kind','payload','created'])
+        && request.resource.data.keys().hasAll(['uid','email','name','kind','payload','created'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == email()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 150
+        && request.resource.data.kind in ['reserve','cancel','checkout','return','repair','resolve']
+        && request.resource.data.payload is string && request.resource.data.payload.size() <= 12000
+        && request.resource.data.created == request.time;
+      allow delete: if admin();
     }
   }
 }
